@@ -68,6 +68,7 @@ reminders, with their time and status.
 3. It scrolls **Repeat Times** times. **0 = it keeps scrolling until the
    push-button is pressed.**
 4. **Press the push-button** (front) to stop the message and the buzzer.
+   (Pressing it when no message is showing scrolls the weather — section 13.)
 5. **Detect Human** ticked: the event waits until the radar sees someone,
    then fires — so the message is not shown to an empty room.
 6. **Send NTFY** ticked: a push message goes to your phone (section 7).
@@ -196,6 +197,8 @@ SETTINGS → change values → **UPDATE** at the bottom.
 | | YearDate Display (Sec) + style | seconds for the date (0 = never show it) — style *Full Date* or *Date/Time* |
 | DAY / NIGHT COLOURS | start times + RGB colours | colour of the time by day and by night |
 | BUZZER PATTERNS | on / off times (ms) + Test | tune the four beep patterns; tick Test to hear one |
+| WEATHER (BUTTON PRESS) | Weather Colour (RGB) | colour of the weather line (default yellow `255,255,0`) |
+| | Weather Repeat (times) | how many times the weather line scrolls per press (default 2) |
 | MIDNIGHT REBOOT | Time + Enable | a daily restart (default 00:05) to keep the clock fresh |
 | BIRTHDAYS & ANNIVERSARIES | Display Time + Override | show all birthdays and anniversaries at one time instead of each one's own |
 | WEB DISPLAY THEME | Dark / Light | look of the web pages |
@@ -237,7 +240,77 @@ Colours are entered as `R,G,B` (0–255 each), e.g. `255,0,0` for red.
 - **FILES** lists, views, downloads, uploads and deletes the clock's files.
   The WiFi file is never shown.
 
-## 13. What the clock does by itself
+## 13. Weather on the push-button
+
+From firmware 1.0.6.
+
+- When **no message is showing**, press the push-button once: the clock scrolls
+  today's weather, for example
+  **Partly cloudy, Max 21.7° Now 15.1° Rain 100%** — twice, in yellow
+  (SETTINGS → WEATHER to change the colour and the number of times).
+- Press again while it scrolls to stop it.
+- The press that stops a message does **not** also start the weather.
+- A press wakes the display when it is dark (radar setting).
+- The clock does not fetch the weather itself: another system on your network
+  sends it the line. If nothing arrived in the last 2 hours (or since a
+  restart) the clock shows **No weather from HA**.
+
+**Sending the line** — a plain-text POST of up to 159 characters:
+
+```
+POST http://<clock IP>/weather      body: Partly cloudy, Max 21.7° Now 15.1° Rain 100%
+GET  http://<clock IP>/weather      shows the line the clock holds and its age
+```
+
+The `°` sign may be sent as normal UTF-8. Test from a PC:
+`curl -X POST --data-binary "Sunny, Max 25° Now 18° Rain 0%" http://<clock IP>/weather`
+
+**Home Assistant example** (in `configuration.yaml` or a package) — sends the
+line every 15 minutes to each clock:
+
+```yaml
+rest_command:
+  led_clock_weather:
+    url: "http://{{ ip }}/weather"
+    method: POST
+    content_type: "text/plain; charset=utf-8"
+    payload: "{{ line }}"
+
+automation:
+  - id: led_clock_weather_push
+    alias: "LED clocks - send weather line"
+    trigger:
+      - trigger: time_pattern
+        minutes: "/15"
+      - trigger: homeassistant
+        event: start
+    variables:
+      led_clocks: [192.168.1.50, 192.168.1.51]   # your clocks
+    action:
+      - action: weather.get_forecasts
+        target: { entity_id: weather.home }
+        data: { type: daily }
+        response_variable: fc
+      - variables:
+          today: "{{ fc['weather.home'].forecast[0] }}"
+          line: >-
+            {{ states('weather.home') | replace('partlycloudy', 'partly cloudy')
+               | replace('-', ' ') | capitalize }},
+            Max {{ today.temperature }}°
+            Now {{ state_attr('weather.home', 'temperature') }}°
+            Rain {{ today.precipitation_probability | default('?') }}%
+      - repeat:
+          for_each: "{{ led_clocks }}"
+          sequence:
+            - action: rest_command.led_clock_weather
+              continue_on_error: true
+              data: { ip: "{{ repeat.item }}", line: "{{ line }}" }
+```
+
+Use any sensor you like for *Now* (for example your own outside thermometer)
+and for *Rain* — not every weather service gives a rain chance.
+
+## 14. What the clock does by itself
 
 - Takes the time from the internet and keeps it right (daylight saving too).
 - Rebuilds the list of today's events every midnight.
@@ -246,7 +319,7 @@ Colours are entered as `R,G,B` (0–255 each), e.g. `255,0,0` for red.
 - Reconnects to WiFi after a dropout, and tries other saved networks.
 - Restarts once a day (MIDNIGHT REBOOT, if enabled).
 
-## 14. Limits
+## 15. Limits
 
 | What | Limit |
 |---|---|

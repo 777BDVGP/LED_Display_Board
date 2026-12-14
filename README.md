@@ -30,6 +30,10 @@ on one clock and the others get it within seconds.
   - Grouped list (Daily / Weekly / Monthly / Yearly / Once / Expired) with search.
 - **Quick reminder** — "remind me in 40 minutes" in two taps.
 - **Exercises** — guided exercise programmes counted out on the display.
+- **Weather on the button** (1.0.6) — with no message showing, a press of the
+  push-button scrolls today's weather, e.g. *Partly cloudy, Max 21.7° Now 15.1°
+  Rain 100%*. The line is sent to the clock (`POST /weather`) by Home Assistant
+  or any other system; colour and repeat count on SETTINGS. See the user guide.
 - **Multi-clock sync** — up to 4 clocks share birthdays, anniversaries,
   reminders and valid periods.
 - **Backups** — CSV export / import of every list (Disk Tools).
