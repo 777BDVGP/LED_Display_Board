@@ -1,5 +1,5 @@
 // =============================================================================
-// font5x7.c — 5x7 Bitmap Font (printable ASCII 0x20-0x7E)
+// font5x7.c — 5x7 Bitmap Font (printable ASCII 0x20-0x7E + degree sign 0x7F)
 // =============================================================================
 // Each glyph is 5 columns; each column byte's bit N (0-6) is row N (0 = top).
 // Table extracted programmatically from LED_Display_Board_ARD's own
@@ -12,7 +12,7 @@
 #include "font5x7.h"
 #include "led_matrix.h"
 
-static const uint8_t FONT5x7[95][5] = {
+static const uint8_t FONT5x7[96][5] = {
     {0x00,0x00,0x00,0x00,0x00}, // 0x20 ' '
     {0x00,0x00,0x5F,0x00,0x00}, // 0x21 '!'
     {0x00,0x07,0x00,0x07,0x00}, // 0x22 '"'
@@ -108,12 +108,13 @@ static const uint8_t FONT5x7[95][5] = {
     {0x00,0x00,0x77,0x00,0x00}, // 0x7C '|'
     {0x00,0x41,0x36,0x08,0x00}, // 0x7D '}'
     {0x02,0x01,0x02,0x04,0x02}, // 0x7E '~'
+    {0x00,0x06,0x09,0x06,0x00}, // 0x7F degree sign (FONT_DEGREE) — weather line
 };
 
 static const uint8_t *glyphFor(char c)
 {
     unsigned char uc = (unsigned char)c;
-    if (uc < 0x20 || uc > 0x7E) uc = ' '; // unsupported -> blank
+    if (uc < 0x20 || uc > 0x7F) uc = ' '; // unsupported -> blank
     return FONT5x7[uc - 0x20];
 }
 

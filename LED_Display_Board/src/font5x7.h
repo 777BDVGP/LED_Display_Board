@@ -4,13 +4,16 @@
 // Byte-for-byte the same glyph table as Adafruit_GFX's classic glcdfont.c
 // (extracted programmatically from LED_Display_Board_ARD's own library
 // cache), so text rendered here looks identical to the Arduino build.
-// Characters outside 0x20-0x7E render as blank.
+// Characters outside 0x20-0x7E render as blank, except 0x7F = degree sign
+// (FONT_DEGREE), added for the weather line (1.0.6).
 // =============================================================================
 
 #ifndef FONT5X7_H
 #define FONT5X7_H
 
 #include <stdint.h>
+
+#define FONT_DEGREE  '\x7F'   // small raised circle drawn as the degree sign
 
 // Renders text into the matrix framebuffer (see led_matrix.h) with its
 // top-left glyph corner at (x0,y0). Glyphs are 5px wide + 1px spacing (6px

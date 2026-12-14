@@ -96,6 +96,8 @@ void Settings_InitDefaults(void)
         { S_MIDNIGHT_REBOOT_TIME,   "Time",                              "00:05",         FIELD_TIME, true  },
         { S_MIDNIGHT_REBOOT_ENABLE, "Enable Reboot",                     "true",          FIELD_BOOL, true  },
         { S_TIME_ZONE,              "Time Zone",                         TZ_DEFAULT,      FIELD_SELECT, false },
+        { S_WEATHER_COLOR,          "Weather Colour (RGB)",              "255,255,0",     FIELD_TEXT, true  },
+        { S_WEATHER_REPEAT,         "Weather Repeat (times)",            "2",             FIELD_NUMB, true  },
     };
 
     for (size_t n = 0; n < sizeof(d) / sizeof(d[0]); n++) {

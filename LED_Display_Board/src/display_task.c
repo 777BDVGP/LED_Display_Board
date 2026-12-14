@@ -6,6 +6,10 @@
 // when displayQueue has data; otherwise shows the clock face (weekday/date
 // alternation, day/night colour, LDR debug mode).
 //
+// Weather button (1.0.6): when no message is showing, a press of TERM_BUTTON
+// scrolls the weather line Home Assistant pushed to /weather (weather.c),
+// S_WEATHER_REPEAT times in S_WEATHER_COLOR. A press during it stops it.
+//
 // Exercise-mode hand-off: when exerciseActive is set (exercises.c), the clock
 // loop below is skipped entirely and runExercise() takes the matrix instead.
 // =============================================================================
@@ -32,8 +36,54 @@
 #include "led_matrix.h"
 #include "sensors.h"
 #include "settings_store.h"
+#include "weather.h"
 
 static const char *TAG = "display";
+
+// Waits (max 3 s) until TERM_BUTTON is let go, keeping the heartbeat alive.
+static void waitButtonRelease(void)
+{
+    for (int i = 0; i < 300 && Sensors_GetButtonTerminate(); i++) {
+        g_displayHeartbeat++;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
+// Scrolls the weather line (or "No weather from HA") after a button press.
+// Called with the button still held: waits for release first, so that same
+// press does not stop it; any later press ends it at once.
+static void showWeather(void)
+{
+    char line[WEATHER_TEXT_LEN + 8];
+    if (!Weather_GetFresh(line, sizeof(line))) {
+        strlcpy(line, "No weather from HA", sizeof(line));
+    }
+    strlcat(line, "       ", sizeof(line)); // same trailing gap as messages
+
+    uint8_t r = 255, g = 255, b = 0; // yellow
+    char colorStr[SETTING_VALUE_LEN];
+    Settings_GetText(S_WEATHER_COLOR, colorStr, sizeof(colorStr));
+    if (colorStr[0]) ParseRGBColor(colorStr, &r, &g, &b);
+
+    int repeat = Settings_GetNumber(S_WEATHER_REPEAT);
+    if (repeat < 1)  repeat = 1;
+    if (repeat > 10) repeat = 10;
+
+    ESP_LOGI(TAG, "Button: weather x%d", repeat);
+    waitButtonRelease();
+
+    int textWidth = (int)strlen(line) * 6; // 5px font + 1px spacing
+    for (int rep = 0; rep < repeat; rep++) {
+        for (int x = MTX_WIDTH; x > -textWidth + MTX_WIDTH; x--) {
+            g_displayHeartbeat++;
+            if (Sensors_GetButtonTerminate()) return; // stopped by a new press
+            matrix_clear();
+            font_draw_text(line, x, 0, r, g, b);
+            matrix_show();
+            vTaskDelay(pdMS_TO_TICKS(75));
+        }
+    }
+}
 
 void DisplayTask(void *parameter)
 {
@@ -64,6 +114,11 @@ void DisplayTask(void *parameter)
     // very first arm-on-boot already uses the configured Day/Night minutes
     // instead of TIM_HUMAN_DETECT_STAY_ON's hardcoded 5-min default.
     HumanDetect_ActivateStayOn();
+
+    // Weather button edge detect: a press only counts after the button was
+    // seen released (so the press that stops a message does not also start
+    // the weather).
+    bool btnReleased = !Sensors_GetButtonTerminate();
 
     int cachedBrightness = Sensors_GetBrightness();
     TickType_t lastBrightUpdate = xTaskGetTickCount();
@@ -201,7 +256,27 @@ void DisplayTask(void *parameter)
             }
 
             triggerBuzzer(BUZ_NONE);
+            btnReleased = !Sensors_GetButtonTerminate(); // a stop-press must be let go first
             continue; // go back and check the next queued event
+        }
+
+        // -- Weather button (no message showing) --
+        if (!Sensors_GetButtonTerminate()) {
+            btnReleased = true;
+        } else if (btnReleased) {
+            vTaskDelay(pdMS_TO_TICKS(30));                 // debounce
+            if (Sensors_GetButtonTerminate()) {
+                btnReleased = false;
+                HumanDetect_ActivateStayOn();              // wake a dark display
+                cachedBrightness = Sensors_GetBrightness();
+                matrix_set_brightness((uint8_t)cachedBrightness);
+                lastBrightUpdate = xTaskGetTickCount();
+
+                showWeather();
+                btnReleased = !Sensors_GetButtonTerminate();
+                lastTime[0] = '\0';                       // redraw the clock face now
+                continue;
+            }
         }
 
         // -- Clock face --

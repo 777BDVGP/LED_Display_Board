@@ -212,6 +212,10 @@ static esp_err_t settings_handler(httpd_req_t *req)
     if ((err = sendSection(req, "DAY / NIGHT COLOURS")) != ESP_OK) return err;
     if ((err = sendSettingRows(req, S_DISPLAY_LINE_6 + 1, S_DISPLAY_LINE_7)) != ESP_OK) return err;
 
+    if ((err = sendSection(req, "WEATHER (BUTTON PRESS)")) != ESP_OK) return err;
+    if ((err = sendSettingRow(req, S_WEATHER_COLOR)) != ESP_OK) return err;
+    if ((err = sendSettingRow(req, S_WEATHER_REPEAT)) != ESP_OK) return err;
+
     if ((err = sendSection(req, "BUZZER PATTERNS")) != ESP_OK) return err;
     if ((err = sendSubSection(req, "3 SHORT BEEPS")) != ESP_OK) return err;
     if ((err = sendSettingRows(req, S_BUZ_3_SHORT_TEST, S_BUZ_3_SHORT_OFF + 1)) != ESP_OK) return err;
@@ -306,7 +310,7 @@ void UpdateSettingsPageValues(cJSON *root)
             value[0] = '\0';
         }
 
-        if (i == S_DAY_TIME_COLOR || i == S_NIGHT_TIME_COLOR) {
+        if (i == S_DAY_TIME_COLOR || i == S_NIGHT_TIME_COLOR || i == S_WEATHER_COLOR) {
             char validated[SETTING_VALUE_LEN];
             Settings_ValidateRGBString(value, validated, sizeof(validated));
             Settings_PutText(i, validated);

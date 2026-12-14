@@ -64,8 +64,10 @@
 #define S_MIDNIGHT_REBOOT_TIME     45   // Daily reboot time (HH:MM)
 #define S_MIDNIGHT_REBOOT_ENABLE   46   // Enable/disable the daily reboot
 #define S_TIME_ZONE                47   // POSIX TZ string (see g_tzOptions, time_sync.c)
+#define S_WEATHER_COLOR            48   // Colour of the button weather line (R,G,B) — 1.0.6
+#define S_WEATHER_REPEAT           49   // Times the weather line scrolls per press — 1.0.6
 
-#define SETTING_ENTRIES            48
+#define SETTING_ENTRIES            50
 #define SETTING_VALUE_LEN          64
 
 typedef struct {

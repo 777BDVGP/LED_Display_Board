@@ -1,5 +1,5 @@
 {
-  "version": "1.0.5",
+  "version": "1.0.6",
   "bin": "firmware/ledclock.bin",
-  "notes": "Changing the Time Zone on one clock now updates the other clocks too"
+  "notes": "Button shows the weather: with no message showing, a press scrolls a weather line sent to POST /weather (e.g. from Home Assistant). New WEATHER settings: colour and repeat."
 }
