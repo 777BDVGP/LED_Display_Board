@@ -125,12 +125,7 @@ bool Exercise_SaveToSPIFFS(const ExerciseData *ex)
     char full[64];
     snprintf(full, sizeof(full), "%s%s", SPIFFS_BASE_PATH, ex->filename);
     bool ok = false;
-    FILE *f = fopen(full, "w");
-    if (f) {
-        fputs(out, f);
-        fclose(f);
-        ok = true;
-    }
+    ok = Files_WriteAtomic(full, out);
     free(out);
     return ok;
 }

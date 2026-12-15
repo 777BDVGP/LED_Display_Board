@@ -6,7 +6,9 @@
 // InitOperationalObjects).
 // =============================================================================
 
+#include <dirent.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
 
 #include "esp_err.h"
@@ -102,6 +104,96 @@ void InitFileSystem(void)
         }
     } else {
         ESP_LOGI(TAG, "File system started");
+        Files_RecoverTmp();
         InitOperationalObjects();
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Files_WriteAtomic
+// Writes data to "<fullPath>.tmp", checks that every byte landed, and only then
+// swaps it in for fullPath. A power cut or restart mid-save leaves the old file
+// (or, between remove and rename, a complete .tmp that Files_RecoverTmp() puts
+// back at the next boot) - never an empty or half-written file.
+// -----------------------------------------------------------------------------
+bool Files_WriteAtomic(const char *fullPath, const char *data)
+{
+    if (!fullPath || !data) return false;
+    size_t len = strlen(data);
+    size_t baseLen = strlen(SPIFFS_BASE_PATH);
+    size_t relLen = strlen(fullPath) > baseLen ? strlen(fullPath) - baseLen : 0;
+
+    char tmp[112];
+    bool useTmp = relLen + strlen(FILES_TMP_SUFFIX) < 32 &&               // SPIFFS name limit
+                  snprintf(tmp, sizeof(tmp), "%s" FILES_TMP_SUFFIX, fullPath) < (int)sizeof(tmp);
+    if (!useTmp) {
+        FILE *f = fopen(fullPath, "w");
+        if (!f) return false;
+        bool ok = fwrite(data, 1, len, f) == len;
+        if (fclose(f) != 0) ok = false;
+        return ok;
+    }
+
+    FILE *f = fopen(tmp, "w");
+    if (!f) {
+        ESP_LOGE(TAG, "Safe write: cannot open %s", tmp);
+        return false;
+    }
+    bool ok = fwrite(data, 1, len, f) == len;
+    if (fclose(f) != 0) ok = false;
+
+    struct stat st;
+    if (ok && (stat(tmp, &st) != 0 || (size_t)st.st_size != len)) ok = false;
+    if (!ok) {
+        ESP_LOGE(TAG, "Safe write: %s incomplete - old file kept", fullPath);
+        remove(tmp);
+        return false;
+    }
+
+    remove(fullPath);                 // SPIFFS rename will not overwrite
+    if (rename(tmp, fullPath) != 0) {
+        ESP_LOGE(TAG, "Safe write: rename to %s failed", fullPath);
+        return false;
+    }
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+// Files_RecoverTmp
+// Boot-time clean-up of "<name>.tmp" files left by an interrupted save:
+// target missing or empty -> the .tmp is complete, so it becomes the file;
+// target present         -> the save never finished, so the .tmp is dropped.
+// -----------------------------------------------------------------------------
+void Files_RecoverTmp(void)
+{
+    DIR *dir = opendir(SPIFFS_BASE_PATH);
+    if (!dir) return;
+
+    char names[8][40];
+    int n = 0;
+    struct dirent *ent;
+    size_t sfx = strlen(FILES_TMP_SUFFIX);
+    while ((ent = readdir(dir)) != NULL && n < 8) {
+        size_t l = strlen(ent->d_name);
+        if (l > sfx && l < sizeof(names[0]) && strcmp(ent->d_name + l - sfx, FILES_TMP_SUFFIX) == 0) {
+            strlcpy(names[n++], ent->d_name, sizeof(names[0]));
+        }
+    }
+    closedir(dir);
+
+    for (int i = 0; i < n; i++) {
+        char tmp[96], dst[96];
+        snprintf(tmp, sizeof(tmp), SPIFFS_BASE_PATH "/%s", names[i]);
+        strlcpy(dst, tmp, sizeof(dst));
+        dst[strlen(dst) - sfx] = '\0';
+
+        struct stat st;
+        if (stat(dst, &st) != 0 || st.st_size == 0) {
+            remove(dst);
+            if (rename(tmp, dst) == 0) ESP_LOGW(TAG, "Recovered %s from interrupted save", dst);
+        } else {
+            remove(tmp);
+            ESP_LOGW(TAG, "Dropped unfinished %s", tmp);
+        }
     }
 }

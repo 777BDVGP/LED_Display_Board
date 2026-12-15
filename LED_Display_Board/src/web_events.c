@@ -28,6 +28,7 @@
 #include "event_store.h"
 #include "field_type.h"
 #include "files.h"
+#include "globals.h"
 #include "ntfy.h"
 #include "valid_periods.h"
 #include "web_about.h"
@@ -1218,15 +1219,18 @@ static esp_err_t receiveevent_handler(httpd_req_t *req)
 
     char fullPath[100];
     snprintf(fullPath, sizeof(fullPath), "%s%s", SPIFFS_BASE_PATH, path);
-    FILE *f = body ? fopen(fullPath, "w") : NULL;
-    if (!f) {
-        free(body);
+    // Same lock as every other event-file write, and a safe save, so a sync
+    // that is cut off (restart, power) can never leave an empty/half file.
+    bool wrote = false;
+    if (body && xSemaphoreTake(variabMutex, portMAX_DELAY) == pdTRUE) {
+        wrote = Files_WriteAtomic(fullPath, body);
+        xSemaphoreGive(variabMutex);
+    }
+    free(body);
+    if (!wrote) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Write failed");
         return ESP_FAIL;
     }
-    fputs(body, f);
-    fclose(f);
-    free(body);
 
     Event_RefreshTodayList();
     WS_Broadcast("{\"type\":\"reload_home\"}");

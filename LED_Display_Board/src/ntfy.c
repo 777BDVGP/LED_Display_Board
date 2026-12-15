@@ -69,11 +69,7 @@ void Ntfy_WriteData(void)
 
     char path[64];
     snprintf(path, sizeof(path), "%s%s", SPIFFS_BASE_PATH, NTFY_FILE_PATH);
-    FILE *f = fopen(path, "w");
-    if (f) {
-        fputs(out, f);
-        fclose(f);
-    } else {
+    if (!Files_WriteAtomic(path, out)) {
         ESP_LOGW(TAG, "Failed to write NTFY.json");
     }
     free(out);

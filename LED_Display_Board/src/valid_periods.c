@@ -119,14 +119,8 @@ bool VP_Write(const ValidPeriod *vp)
 
     bool ok = false;
     if (xSemaphoreTake(variabMutex, portMAX_DELAY) == pdTRUE) {
-        FILE *f = fopen(full, "w");
-        if (f) {
-            fputs(txt, f);
-            fclose(f);
-            ok = true;
-        } else {
-            ESP_LOGE(TAG, "Failed to write %s", full);
-        }
+        ok = Files_WriteAtomic(full, txt);
+        if (!ok) ESP_LOGE(TAG, "Failed to write %s", full);
         xSemaphoreGive(variabMutex);
     }
     free(txt);

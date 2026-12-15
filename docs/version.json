@@ -1,5 +1,5 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "bin": "firmware/ledclock.bin",
-  "notes": "Button shows the weather: with no message showing, a press scrolls a weather line sent to POST /weather (e.g. from Home Assistant). New WEATHER settings: colour and repeat."
+  "notes": "1.0.7: safe file saves - a restart or power cut during a save can no longer leave an empty or half-written reminder/settings file"
 }

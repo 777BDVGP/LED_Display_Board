@@ -56,11 +56,7 @@ static void saveTheme(void)
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (out) {
-        FILE *f = fopen(THEME_PATH, "w");
-        if (f) {
-            fputs(out, f);
-            fclose(f);
-        }
+        Files_WriteAtomic(THEME_PATH, out);
         free(out);
     }
 }

@@ -123,11 +123,7 @@ void Settings_WriteData(void)
     char *out = cJSON_Print(root);
     cJSON_Delete(root);
     if (out) {
-        FILE *f = fopen(SETTINGS_PATH, "w");
-        if (f) {
-            fputs(out, f);
-            fclose(f);
-        } else {
+        if (!Files_WriteAtomic(SETTINGS_PATH, out)) {
             ESP_LOGE(TAG, "Failed to write Settings.json");
         }
         free(out);

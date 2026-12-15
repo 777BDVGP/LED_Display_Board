@@ -182,12 +182,7 @@ static bool saveNets(const WifiNet *nets, int n)
     cJSON_Delete(root);
     if (!txt) return false;
 
-    FILE *f = fopen(WIFI_CONFIG_PATH, "w");
-    bool ok = false;
-    if (f) {
-        ok = fputs(txt, f) >= 0;
-        fclose(f);
-    }
+    bool ok = Files_WriteAtomic(WIFI_CONFIG_PATH, txt);
     free(txt);
     if (!ok) ESP_LOGE(TAG, "Could not write WiFiConfig.json");
     return ok;

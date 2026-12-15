@@ -161,14 +161,8 @@ bool Event_WriteDataTo(EventRecord *ev, const char *path)
         char *out = cJSON_Print(root);
         cJSON_Delete(root);
         if (out) {
-            FILE *f = fopen(path, "w");
-            if (f) {
-                fputs(out, f);
-                fclose(f);
-                ok = true;
-            } else {
-                ESP_LOGE(TAG, "Failed to write %s", path);
-            }
+            ok = Files_WriteAtomic(path, out);
+            if (!ok) ESP_LOGE(TAG, "Failed to write %s", path);
             free(out);
         }
         xSemaphoreGive(variabMutex);
