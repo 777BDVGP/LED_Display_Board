@@ -25,8 +25,9 @@ on one clock and the others get it within seconds.
 - **Birthdays & anniversaries** — shown on the day, with age.
 - **Reminders** — once, daily, weekly, first/last weekday of the month or of
   one month a year; colour, buzzer pattern, repeat count, ntfy push.
-  - **Valid Periods** — named sets of date ranges (e.g. school terms); a
-    reminder can be limited to fire only inside them.
+  - **Conditions** — named sets of date ranges (e.g. school terms), or an
+    alarm zone from Home Assistant ("only if the back door is open"); a
+    reminder can be limited to fire only when its condition is met.
   - Grouped list (Daily / Weekly / Monthly / Yearly / Once / Expired) with search.
 - **Quick reminder** — "remind me in 40 minutes" in two taps.
 - **Exercises** — guided exercise programmes counted out on the display.
@@ -35,7 +36,7 @@ on one clock and the others get it within seconds.
   Rain 100%*. The line is sent to the clock (`POST /weather`) by Home Assistant
   or any other system; colour and repeat count on SETTINGS. See the user guide.
 - **Multi-clock sync** — up to 4 clocks share birthdays, anniversaries,
-  reminders and valid periods.
+  reminders and conditions.
 - **Backups** — CSV export / import of every list (Disk Tools).
 - **Updates**: ABOUT → CHECK FOR UPDATE / INSTALL FROM GITHUB, or
   UPLOAD & INSTALL a `.bin` from the browser.

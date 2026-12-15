@@ -12,6 +12,12 @@
 //
 // File format:
 //   {"VP_NAME":"Gymnastics","VP_RANGES":[{"F":"2026-01-01","T":"2026-07-01","Y":true}, ...]}
+//
+// 1.0.8: a period can instead be of kind "Zone open" (one or the other):
+//   {"VP_NAME":"Back door open","VP_KIND":"zone","VP_ZONE":"binary_sensor...","VP_RANGES":[]}
+// Such a reminder is valid on every date, but at the moment it is due it only
+// shows if that alarm zone is open right then (zones.h, pushed by HA).
+// Otherwise it is skipped for that occurrence. Files without VP_KIND are dates.
 // =============================================================================
 
 #ifndef VALID_PERIODS_H
@@ -32,9 +38,13 @@ typedef struct {
     bool yearly;     // true: compare MM-DD only, every year
 } VpRange;
 
+#define VP_ZONE_LEN      64   // = ZONE_ID_LEN
+
 typedef struct {
     char    ref[VP_REF_LEN];   // root-relative path, "" for a not-yet-saved period
     char    name[VP_NAME_LEN];
+    bool    isZone;            // true: "Zone open" kind, ranges unused
+    char    zone[VP_ZONE_LEN]; // zone id (HA entity id) when isZone
     int     count;
     VpRange r[VP_MAX_RANGES];
 } ValidPeriod;
@@ -42,6 +52,8 @@ typedef struct {
 typedef struct {
     char ref[VP_REF_LEN];
     char name[VP_NAME_LEN];
+    bool isZone;
+    char zone[VP_ZONE_LEN];
     int  count;
 } VpSummary;
 
@@ -66,5 +78,9 @@ bool VP_GetName(const char *ref, char *out, size_t outsz);
 // missing file (e.g. deleted period, peer not yet synced) counts as valid, so
 // the reminder simply behaves as normal.
 bool VP_IsDateValid(const char *ref, const char *dateYMD);
+
+// At the moment a reminder is due: may it show? Date periods (and None /
+// missing files) -> true. Zone periods -> true only if the zone is open now.
+bool VP_IsZoneConditionMet(const char *ref);
 
 #endif // VALID_PERIODS_H

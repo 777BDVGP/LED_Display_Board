@@ -32,7 +32,7 @@ everything else:
 | Button | What it is for |
 |---|---|
 | REMINDERS | reminders that repeat or happen once (section 5) |
-| REMINDER VALID PERIODS | date ranges that limit when a reminder may fire (section 5.3) |
+| REMINDER CONDITIONS | date ranges or an alarm zone that limit when a reminder may fire (section 5.3) |
 | BIRTHDAYS / ANNIVERSARYS | yearly dates (section 4) |
 | DISK TOOLS | backups to / from CSV files (section 12) |
 | SETTINGS | display, brightness, time zone, buzzer, … (section 9) |
@@ -105,7 +105,7 @@ REMINDERS → **+ Create New Reminder**:
 | Repeat | **Once on Date**, **Once per Week** (one weekday), **Multiple per Week** (e.g. Mon, Wed, Fri — or every day), **First Week of Month** / **Last Week of Month** (e.g. first Monday — of every month or of one chosen month = yearly) |
 | Date | for *Once on Date* |
 | Time | when it fires |
-| Valid Period | **None**, or a period from REMINDER VALID PERIODS — the reminder then only fires on dates inside it (section 5.3) |
+| Condition | **None**, or a condition from REMINDER CONDITIONS — the reminder then only fires on dates inside it, or only if its alarm zone is open (section 5.3) |
 | One Time | delete the reminder after it fired |
 | Text Color, Buzzer Sound, Repeat Times, Detect Human, NTFY, Event Active | as in section 3 |
 
@@ -120,19 +120,35 @@ delete). Tap a group header to fold it; the clock remembers which groups you
 folded. The **search box** finds a reminder by name, day, month, "NTFY", etc.
 The badge shows e.g. `16:15 · Mon, Wed · NTFY · School Terms`.
 
-### 5.3 Reminder Valid Periods
+### 5.3 Reminder Conditions
 
-A Valid Period is a named list of date ranges — e.g. *School Terms*:
+A Condition limits when a reminder may fire. It is one of two types:
+
+**Date ranges** — a named list of date ranges, e.g. *School Terms*:
 15 Jan – 28 Mar, 8 Apr – 20 Jun, … A reminder linked to it only fires on
 dates inside one of the ranges.
 
-- OTHER → REMINDER VALID PERIODS → **+ Create New Valid Period**, give it a
-  name and add ranges (**+ Add Range**).
+- OTHER → REMINDER CONDITIONS → **+ Create New Condition**, give it a
+  name, Condition type **Date ranges**, and add ranges (**+ Add Range**).
 - **Every Year** ticked: the year is ignored and the range repeats every year
   (and may run over New Year, e.g. 1 Dec – 31 Jan). Unticked: exact dates
   including the year. Both end dates count.
-- Deleting a period sets the reminders that used it back to **None**.
-- Limits: 20 periods, 30 ranges each.
+
+**Alarm zone is open** (firmware 1.0.8+) — pick an alarm zone from the list.
+When the reminder is due, the clock checks that zone: open → the message
+shows; closed → it is skipped for that time (Home page: *SKIPPED - ZONE
+CLOSED*). Example: "Close the back door" at 21:00, only if it is still open.
+
+- The zone list comes from Home Assistant, which POSTs
+  `{"zones":[{"id":"binary_sensor.x","name":"Back door","on":true}, ...]}`
+  to `http://<clock>/zones` on every change and every few minutes.
+  `http://<clock>/zones` (GET) shows what the clock has.
+- No zone data, or none for 15 minutes (e.g. just after a restart), counts
+  as closed — the reminder is skipped rather than shown by mistake.
+- Every clock checks for itself; send the zones to each clock.
+
+Deleting a condition sets the reminders that used it back to **None**.
+Limits: 20 conditions, 30 ranges each.
 
 ## 6. Exercises
 
@@ -230,7 +246,7 @@ Colours are entered as `R,G,B` (0–255 each), e.g. `255,0,0` for red.
 ## 12. Backups — Disk Tools and Files
 
 - **DISK TOOLS → EXPORT** writes all birthdays, anniversaries, reminders,
-  exercises or valid periods to a CSV file on the clock. Download it on the
+  exercises or conditions to a CSV file on the clock. Download it on the
   **FILES** page and keep it on your PC.
 - **IMPORT** replaces **all** entries of that kind on this clock with the CSV
   file (upload it on FILES first), and then copies the same set to the other
@@ -326,7 +342,7 @@ and for *Rain* — not every weather service gives a rain chance.
 | Clocks in one network | 4 |
 | Entries shown per list (birthdays, reminders, …) | 64 |
 | Events firing on one day | 40 |
-| Valid periods / ranges per period | 20 / 30 |
+| Conditions / ranges per condition | 20 / 30 |
 | Saved WiFi networks | 8 |
 | Display | 48 × 8 LEDs (six 8 × 8 panels) |
 | Web pages / updates over WiFi | no password — keep the clock on a WiFi you trust |

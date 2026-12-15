@@ -23,6 +23,7 @@
 #include "globals.h"
 #include "ntfy.h"
 #include "sensors.h"
+#include "valid_periods.h"
 #include "web_about.h"
 #include "ws_hub.h"
 
@@ -81,7 +82,14 @@ void AppLogicTask(void *parameter)
             bool wasDisabled = ev->disabled;
             ev->done = true;
 
-            if (!wasDisabled) {
+            // 1.0.8: "Zone open" Valid Period — only show if that alarm zone
+            // is open right now; otherwise skip this occurrence silently.
+            bool zoneSkip = !wasDisabled && ev->valid_period[0] != '\0' &&
+                            !VP_IsZoneConditionMet(ev->valid_period);
+            ev->skipped = zoneSkip;
+            if (zoneSkip) Event_MarkSkipped(ev->filename);
+
+            if (!wasDisabled && !zoneSkip) {
                 DisplayMessage disp;
                 memset(&disp, 0, sizeof(disp));
                 strlcpy(disp.label,  ev->label,  sizeof(disp.label));

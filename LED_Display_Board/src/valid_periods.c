@@ -17,6 +17,7 @@
 #include "files.h"
 #include "globals.h"
 #include "valid_periods.h"
+#include "zones.h"
 
 static const char *TAG = "valid_periods";
 
@@ -72,6 +73,8 @@ bool VP_Read(const char *ref, ValidPeriod *out)
 
     cJSON *name = cJSON_GetObjectItemCaseSensitive(root, "VP_NAME");
     cJSON *ranges = cJSON_GetObjectItemCaseSensitive(root, "VP_RANGES");
+    cJSON *kind = cJSON_GetObjectItemCaseSensitive(root, "VP_KIND");
+    cJSON *zone = cJSON_GetObjectItemCaseSensitive(root, "VP_ZONE");
     if (!cJSON_IsString(name) || !cJSON_IsArray(ranges)) {
         cJSON_Delete(root);
         return false;
@@ -79,6 +82,12 @@ bool VP_Read(const char *ref, ValidPeriod *out)
 
     strlcpy(out->ref, ref, sizeof(out->ref));
     strlcpy(out->name, name->valuestring, sizeof(out->name));
+    if (cJSON_IsString(kind) && strcmp(kind->valuestring, "zone") == 0) {
+        out->isZone = true;
+        if (cJSON_IsString(zone)) strlcpy(out->zone, zone->valuestring, sizeof(out->zone));
+        cJSON_Delete(root);
+        return true;
+    }
     cJSON *it;
     cJSON_ArrayForEach(it, ranges) {
         if (out->count >= VP_MAX_RANGES) break;
@@ -102,8 +111,12 @@ bool VP_Write(const ValidPeriod *vp)
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "VP_NAME", vp->name);
+    if (vp->isZone) {
+        cJSON_AddStringToObject(root, "VP_KIND", "zone");
+        cJSON_AddStringToObject(root, "VP_ZONE", vp->zone);
+    }
     cJSON *arr = cJSON_AddArrayToObject(root, "VP_RANGES");
-    for (int i = 0; i < vp->count && i < VP_MAX_RANGES; i++) {
+    for (int i = 0; !vp->isZone && i < vp->count && i < VP_MAX_RANGES; i++) {
         cJSON *o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "F", vp->r[i].from);
         cJSON_AddStringToObject(o, "T", vp->r[i].to);
@@ -168,6 +181,8 @@ int VP_List(VpSummary *out, int maxOut)
         strlcpy(out[count].ref, tmp->ref, sizeof(out[count].ref));
         strlcpy(out[count].name, tmp->name, sizeof(out[count].name));
         out[count].count = tmp->count;
+        out[count].isZone = tmp->isZone;
+        strlcpy(out[count].zone, tmp->zone, sizeof(out[count].zone));
         count++;
     }
     closedir(dir);
@@ -209,6 +224,8 @@ bool VP_IsDateValid(const char *ref, const char *dateYMD)
     bool valid;
     if (!VP_Read(ref, tmp)) {
         valid = true; // missing/unreadable period → behave like "None"
+    } else if (tmp->isZone) {
+        valid = true; // zone periods are checked at fire time (VP_IsZoneConditionMet)
     } else {
         valid = false;
         for (int i = 0; i < tmp->count; i++) {
@@ -217,4 +234,18 @@ bool VP_IsDateValid(const char *ref, const char *dateYMD)
     }
     free(tmp);
     return valid;
+}
+
+bool VP_IsZoneConditionMet(const char *ref)
+{
+    if (VP_RefIsNone(ref)) return true;
+    ValidPeriod *tmp = malloc(sizeof(ValidPeriod));
+    if (!tmp) return true;
+    bool ok = true;
+    if (VP_Read(ref, tmp) && tmp->isZone) {
+        ok = Zones_IsOpen(tmp->zone);
+        ESP_LOGI(TAG, "Zone check %s (%s): %s", tmp->name, tmp->zone, ok ? "OPEN - show" : "not open - skip");
+    }
+    free(tmp);
+    return ok;
 }

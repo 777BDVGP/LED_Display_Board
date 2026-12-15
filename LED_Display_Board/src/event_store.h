@@ -132,6 +132,7 @@ typedef struct {
     char filename[40];
     char valid_period[32];  // S_EVT_VALID_PER ref, "" = None
     bool done;
+    bool skipped;           // 1.0.8: due but skipped (zone not open)
 } EventRuntime;
 
 // Scans every .json file on SPIFFS, filters by type/date/weekday rules
@@ -155,6 +156,9 @@ bool Event_IsWeekdayValid(const char *todaysDateTime, const char *checkDate,
 #define MAX_EVENTS_DISPLAY 40
 
 extern EventRuntime g_eventsDisplay[MAX_EVENTS_DISPLAY];
+
+// 1.0.8: remember (for today) that this reminder was skipped (zone closed).
+void Event_MarkSkipped(const char *filename);
 extern int          g_eventsDisplayCount;
 
 // Rebuilds g_eventsDisplay[] for "today" (all types, current weekday, sorted

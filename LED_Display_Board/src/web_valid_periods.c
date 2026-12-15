@@ -18,6 +18,7 @@
 #include "web_about.h"
 #include "web_core.h"
 #include "web_valid_periods.h"
+#include "zones.h"
 
 #define VP_PAGE "/validperiods"
 
@@ -62,7 +63,7 @@ static bool isValidRef(const char *ref)
 static esp_err_t sendPageTop(httpd_req_t *req)
 {
     esp_err_t err;
-    if ((err = WebCore_SendShellOpen(req, "LED Clock - Valid Periods")) != ESP_OK) return err;
+    if ((err = WebCore_SendShellOpen(req, "LED Clock - Conditions")) != ESP_OK) return err;
     if ((err = WebCore_SendHeader(req, FA_MESS_06)) != ESP_OK) return err;
     if ((err = WebCore_SendNav(req, PS_VALIDPER)) != ESP_OK) return err;
     return WebCore_SendScript(req);
@@ -144,27 +145,34 @@ static esp_err_t sendListView(httpd_req_t *req)
     esp_err_t err;
     static const char top[] =
         "<div class='save-row'>"
-        "<button class='btn btn-bl' onclick=\"location.href='" VP_PAGE "?f_Create=1'\">&#43; Create New Valid Period</button>"
+        "<button class='btn btn-bl' onclick=\"location.href='" VP_PAGE "?f_Create=1'\">&#43; Create New Condition</button>"
         "<button class='btn btn-rd btn-sm' onclick=\"location.href='" VP_PAGE "?f_DelList=1'\">&#10007; Delete List</button>"
-        "</div><div class='sec'>REMINDER VALID PERIODS &mdash; SELECT TO EDIT</div><div class='ibox'>";
+        "</div><div class='sec'>REMINDER CONDITIONS &mdash; SELECT TO EDIT</div><div class='ibox'>";
     if ((err = httpd_resp_send_chunk(req, top, sizeof(top) - 1)) != ESP_OK) return err;
 
     int count = VP_List(s_list, VP_MAX_PERIODS);
     if (count == 0) {
-        static const char none[] = "<div class='irow'><dt>No valid periods yet</dt><dd></dd></div>";
+        static const char none[] = "<div class='irow'><dt>No conditions yet</dt><dd></dd></div>";
         if ((err = httpd_resp_send_chunk(req, none, sizeof(none) - 1)) != ESP_OK) return err;
     }
     static int s_used[VP_MAX_PERIODS];
     countReminderRefs(s_list, count, s_used);
     for (int i = 0; i < count; i++) {
-        char row[480];
+        char row[560];
+        char what[ZONE_NAME_LEN + 40];
+        if (s_list[i].isZone) {
+            char zn[ZONE_NAME_LEN];
+            if (!Zones_GetName(s_list[i].zone, zn, sizeof(zn))) strlcpy(zn, s_list[i].zone, sizeof(zn));
+            snprintf(what, sizeof(what), "zone open: %s", zn);
+        } else {
+            snprintf(what, sizeof(what), "%d range%s", s_list[i].count, s_list[i].count == 1 ? "" : "s");
+        }
         int n = snprintf(row, sizeof(row),
             "<a href='?f_Edit=%s'><div class='irow'><dt>%s</dt><dd>"
             "<span class='tag tok' style='margin-right:6px'>%d reminder%s</span>"
-            "<span class='tag tok'>%d range%s</span></dd></div></a>",
+            "<span class='tag tok'>%s</span></dd></div></a>",
             s_list[i].ref, s_list[i].name,
-            s_used[i], s_used[i] == 1 ? "" : "s",
-            s_list[i].count, s_list[i].count == 1 ? "" : "s");
+            s_used[i], s_used[i] == 1 ? "" : "s", what);
         if ((err = httpd_resp_send_chunk(req, row, n)) != ESP_OK) return err;
     }
     static const char close[] = "</div>";
@@ -177,7 +185,7 @@ static esp_err_t sendDeleteListView(httpd_req_t *req)
     static const char top[] =
         "<div class='save-row'><button class='btn btn-bl' onclick=\"location.href='" VP_PAGE "'\">&#8592; Back</button></div>"
         "<div class='sec'>SELECT TO DELETE</div>"
-        "<div style='font-size:12px;opacity:.75;margin:4px 0 8px'>Reminders using a deleted period are switched back to None.</div>"
+        "<div style='font-size:12px;opacity:.75;margin:4px 0 8px'>Reminders using a deleted condition are switched back to None.</div>"
         "<div class='ibox'>";
     if ((err = httpd_resp_send_chunk(req, top, sizeof(top) - 1)) != ESP_OK) return err;
 
@@ -202,8 +210,18 @@ static const char EDITOR_HTML[] =
     ".vph{font-size:11px;opacity:.7;font-weight:bold}"
     ".vpy{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}"
     "</style>"
-    "<div class='sec'>VALID PERIOD</div>"
+    "<div class='sec'>CONDITION</div>"
     "<div class='gr'><span class='lbl'>Name</span><input type='text' id='vp_name' maxlength='60' style='flex:3;width:auto;min-width:0'></div>"
+    "<div class='gr'><span class='lbl'>Condition type</span><select id='vp_kind' onchange='vpKind()' style='flex:3;min-width:0'>"
+    "<option value='dates'>Date ranges</option><option value='zone'>Alarm zone is open</option></select></div>"
+    "<div id='vp_zonebox' style='display:none'>"
+    "<div class='sec'>ALARM ZONE</div>"
+    "<div class='gr'><span class='lbl'>Zone</span><select id='vp_zone' style='flex:3;min-width:0'></select></div>"
+    "<div style='font-size:12px;opacity:.75;margin:4px 0 8px'>"
+    "When the reminder is due, the clock checks this zone (from Home Assistant). "
+    "Open: the message shows. Closed, or no zone data from Home Assistant: the message is skipped.</div>"
+    "</div>"
+    "<div id='vp_datebox'>"
     "<div class='sec'>DATE RANGES (FROM &rarr; TO, BOTH DAYS INCLUDED)</div>"
     "<div class='vpr vph'><span>FROM</span><span>TO</span><span>EVERY YEAR</span><span></span></div>"
     "<div id='vp_rows'></div>"
@@ -212,6 +230,7 @@ static const char EDITOR_HTML[] =
     "Every year: the year is ignored and the range repeats each year "
     "(From after To wraps over New Year, e.g. 1 Dec &rarr; 31 Jan). "
     "Unticked: the exact dates including the year.</div>"
+    "</div>"
     "<div class='save-row'>"
     "<button class='btn btn-bl' onclick='vpSave()'>&#10003; SAVE</button>"
     "<button class='btn btn-rd btn-sm' onclick=\"location.href='" VP_PAGE "'\">&#8592; Cancel</button>"
@@ -226,9 +245,19 @@ static const char EDITOR_HTML[] =
     "d.querySelector('button').onclick=function(){d.remove();};"
     "document.getElementById('vp_rows').appendChild(d);}"
     "function vpAdd(){vpRow('','',false);}"
+    "function vpKind(){var z=document.getElementById('vp_kind').value==='zone';"
+    "document.getElementById('vp_zonebox').style.display=z?'':'none';"
+    "document.getElementById('vp_datebox').style.display=z?'none':'';}"
     "function vpSave(){"
     "var name=document.getElementById('vp_name').value.trim();"
     "if(!name){alert('Please enter a Name.');return;}"
+    "if(document.getElementById('vp_kind').value==='zone'){"
+    "var zv=document.getElementById('vp_zone').value;"
+    "if(!zv){alert('Please choose a zone.');return;}"
+    "fetch('/vp_save',{method:'POST',body:JSON.stringify({ref:VP.ref,name:name,kind:'zone',zone:zv,ranges:[]})})"
+    ".then(function(x){return x.text();})"
+    ".then(function(t){if(t==='OK')location.href='" VP_PAGE "';else alert('Save failed: '+t);})"
+    ".catch(function(){alert('Save failed (no connection).');});return;}"
     "var rows=document.querySelectorAll('#vp_rows .vpr');var r=[];"
     "for(var i=0;i<rows.length;i++){"
     "var f=rows[i].querySelector('.vf').value,t=rows[i].querySelector('.vt').value,y=rows[i].querySelector('.vy').checked;"
@@ -242,6 +271,15 @@ static const char EDITOR_HTML[] =
     ".then(function(t){if(t==='OK')location.href='" VP_PAGE "';else alert('Save failed: '+t);})"
     ".catch(function(){alert('Save failed (no connection).');});}"
     "document.getElementById('vp_name').value=VP.name;"
+    "(function(){var sel=document.getElementById('vp_zone'),found=false;"
+    "if(VP.zones.length===0&&!VP.zone){var o=document.createElement('option');o.value='';"
+    "o.textContent='No zones from Home Assistant yet';sel.appendChild(o);}"
+    "else{var o0=document.createElement('option');o0.value='';o0.textContent='- choose a zone -';sel.appendChild(o0);}"
+    "for(var i=0;i<VP.zones.length;i++){var o=document.createElement('option');o.value=VP.zones[i].id;"
+    "o.textContent=VP.zones[i].name+(VP.zones[i].on?'  (open now)':'');sel.appendChild(o);if(VP.zones[i].id===VP.zone)found=true;}"
+    "if(VP.zone&&!found){var o=document.createElement('option');o.value=VP.zone;o.textContent='(not in HA list) '+VP.zone;sel.appendChild(o);}"
+    "sel.value=VP.zone||'';"
+    "document.getElementById('vp_kind').value=VP.kind;vpKind();})();"
     "if(VP.ranges.length===0)vpAdd();"
     "for(var i=0;i<VP.ranges.length;i++){var g=VP.ranges[i];vpRow(g.F,g.T,g.Y);}"
     "</script>";
@@ -253,6 +291,23 @@ static esp_err_t sendEditor(httpd_req_t *req, const ValidPeriod *vp)
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "ref", vp->ref);
     cJSON_AddStringToObject(root, "name", vp->name);
+    cJSON_AddStringToObject(root, "kind", vp->isZone ? "zone" : "dates");
+    cJSON_AddStringToObject(root, "zone", vp->zone);
+    {
+        ZoneState *zl = calloc(ZONES_MAX, sizeof(ZoneState));
+        cJSON *za = cJSON_AddArrayToObject(root, "zones");
+        if (zl) {
+            int zn = Zones_List(zl, ZONES_MAX);
+            for (int i = 0; i < zn; i++) {
+                cJSON *o = cJSON_CreateObject();
+                cJSON_AddStringToObject(o, "id", zl[i].id);
+                cJSON_AddStringToObject(o, "name", zl[i].name);
+                cJSON_AddBoolToObject(o, "on", zl[i].on);
+                cJSON_AddItemToArray(za, o);
+            }
+            free(zl);
+        }
+    }
     cJSON *arr = cJSON_AddArrayToObject(root, "ranges");
     for (int i = 0; i < vp->count; i++) {
         cJSON *o = cJSON_CreateObject();
@@ -354,6 +409,20 @@ static bool isDateStr(const char *s)
     return true;
 }
 
+// Zone ids are HA entity ids: letters, digits, '.', '_' (nothing that can
+// break HTML/JS/CSV).
+static bool isZoneId(const char *z)
+{
+    size_t n = strlen(z);
+    if (n == 0 || n >= VP_ZONE_LEN) return false;
+    for (const char *p = z; *p; p++) {
+        char c = *p;
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'))
+            return false;
+    }
+    return true;
+}
+
 static esp_err_t vpsave_handler(httpd_req_t *req)
 {
     int total = req->content_len;
@@ -386,6 +455,15 @@ static esp_err_t vpsave_handler(httpd_req_t *req)
     sanitizeName(jname->valuestring, vp->name, sizeof(vp->name));
     if (vp->name[0] == '\0') { result = "Name is empty (use letters/digits)"; goto done; }
 
+    cJSON *jkind = cJSON_GetObjectItemCaseSensitive(root, "kind");
+    cJSON *jzone = cJSON_GetObjectItemCaseSensitive(root, "zone");
+    if (cJSON_IsString(jkind) && strcmp(jkind->valuestring, "zone") == 0) {
+        vp->isZone = true;
+        if (!cJSON_IsString(jzone) || !isZoneId(jzone->valuestring)) { result = "Choose a zone"; goto done; }
+        strlcpy(vp->zone, jzone->valuestring, sizeof(vp->zone));
+        goto save;
+    }
+
     cJSON *it;
     cJSON_ArrayForEach(it, jr) {
         if (vp->count >= VP_MAX_RANGES) { result = "Too many ranges (max 30)"; goto done; }
@@ -404,6 +482,7 @@ static esp_err_t vpsave_handler(httpd_req_t *req)
     }
     if (vp->count == 0) { result = "Add at least one range"; goto done; }
 
+save:
     if (cJSON_IsString(jref) && jref->valuestring[0] != '\0') {
         if (!isValidRef(jref->valuestring)) { result = "Bad ref"; goto done; }
         strlcpy(vp->ref, jref->valuestring, sizeof(vp->ref));
@@ -450,6 +529,10 @@ static esp_err_t createcsv_handler(httpd_req_t *req)
         int count = VP_List(s_list, VP_MAX_PERIODS);
         for (int i = 0; i < count; i++) {
             if (!VP_Read(s_list[i].ref, vp)) continue;
+            if (vp->isZone) {   // 1.0.8: FROM=ZONE, TO=zone id
+                fprintf(csv, "%s,%s,ZONE,%s,false\n", vp->ref, vp->name, vp->zone);
+                continue;
+            }
             for (int r = 0; r < vp->count; r++) {
                 fprintf(csv, "%s,%s,%s,%s,%s\n", vp->ref, vp->name, vp->r[r].from, vp->r[r].to,
                         vp->r[r].yearly ? "true" : "false");
@@ -525,6 +608,20 @@ static esp_err_t loadcsv_handler(httpd_req_t *req)
         for (int i = 0; i < 5; i++) trimField(f[i]);
         if (!isValidRef(f[0])) continue;
 
+        if (strcasecmp(f[2], "ZONE") == 0) {   // 1.0.8 zone period: one line
+            if (!isZoneId(f[3])) continue;
+            if (vp->ref[0] != '\0' && (vp->count > 0 || vp->isZone) && strcmp(vp->ref, f[0]) != 0 && VP_Write(vp)) periods++;
+            memset(vp, 0, sizeof(*vp));
+            strlcpy(vp->ref, f[0], sizeof(vp->ref));
+            sanitizeName(f[1], vp->name, sizeof(vp->name));
+            if (vp->name[0] == '\0') strlcpy(vp->name, f[0] + 1, sizeof(vp->name));
+            vp->isZone = true;
+            strlcpy(vp->zone, f[3], sizeof(vp->zone));
+            if (VP_Write(vp)) periods++;
+            memset(vp, 0, sizeof(*vp));
+            continue;
+        }
+
         VpRange rg;
         if (!normalizeCsvDate(f[2], rg.from, sizeof(rg.from))) continue;
         if (!normalizeCsvDate(f[3], rg.to, sizeof(rg.to))) continue;
@@ -555,7 +652,7 @@ static esp_err_t loadcsv_handler(httpd_req_t *req)
     enqueueSyncReplace(SYNC_TAG_VALID_PERIODS);
 
     char msg[80];
-    snprintf(msg, sizeof(msg), "Imported %d valid period%s", periods, periods == 1 ? "" : "s");
+    snprintf(msg, sizeof(msg), "Imported %d condition%s", periods, periods == 1 ? "" : "s");
     WebCore_SetMessage(FA_MESS_GRN, msg);
     return redirectDiskTools(req);
 }

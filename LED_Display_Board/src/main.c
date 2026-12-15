@@ -50,6 +50,7 @@
 #include "web_home.h"
 #include "web_ntfy.h"
 #include "weather.h"
+#include "zones.h"
 #include "web_server.h"
 #include "web_settings.h"
 #include "web_valid_periods.h"
@@ -126,6 +127,7 @@ static void WebSocketTask(void *parameter)
         WebEvents_RegisterRoutes(server);
         WebNtfy_RegisterRoutes(server);
         Weather_RegisterRoutes(server);
+        Zones_RegisterRoutes(server);
         WebAbout_RegisterRoutes(server);
         WebExercises_RegisterRoutes(server);
         WebValidPeriods_RegisterRoutes(server);

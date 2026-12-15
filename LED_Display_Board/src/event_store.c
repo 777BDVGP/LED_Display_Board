@@ -56,7 +56,7 @@ void Event_InitDefaults(EventRecord *ev)
         { S_EVT_NTFY_TOPIC, "S_EVT_NTFY_TOPIC", "NTFY Topic", "BOTH_NTFYS", FIELD_SELECT, false },
         { S_EVT_DISABLED,   "S_EVT_DISABLED",   "Disabled",      "false",   FIELD_BOOL,   false },
         { S_EVT_TIME_OVR,   "S_EVT_TIME_OVR",   "Time Override (today only)", "", FIELD_TIME, false },
-        { S_EVT_VALID_PER,  "S_EVT_VALID_PER",  "Valid Period",  " ",       FIELD_SELECT, false },
+        { S_EVT_VALID_PER,  "S_EVT_VALID_PER",  "Condition",     " ",       FIELD_SELECT, false },
     };
 
     for (size_t n = 0; n < sizeof(d) / sizeof(d[0]); n++) {
@@ -499,6 +499,26 @@ int Event_GetList(const char *type, const char *dateTime, int weekDay, bool show
 EventRuntime g_eventsDisplay[MAX_EVENTS_DISPLAY];
 int          g_eventsDisplayCount = 0;
 
+// 1.0.8: reminders skipped today because their zone was closed, so the Home
+// page keeps showing SKIPPED (not FIRED) after the list is rebuilt.
+#define MAX_SKIPPED_TODAY 16
+static char s_skipped[MAX_SKIPPED_TODAY][40];
+static int  s_skippedCount = 0;
+static char s_skippedDate[11] = "";
+
+void Event_MarkSkipped(const char *filename)
+{
+    char today[11];
+    GetCurDisplayDate(today, sizeof(today));
+    if (strcmp(today, s_skippedDate) != 0) {
+        s_skippedCount = 0;
+        strlcpy(s_skippedDate, today, sizeof(s_skippedDate));
+    }
+    if (s_skippedCount < MAX_SKIPPED_TODAY) {
+        strlcpy(s_skipped[s_skippedCount++], filename, sizeof(s_skipped[0]));
+    }
+}
+
 void Event_RefreshTodayList(void)
 {
     char nowStr[17];
@@ -506,6 +526,17 @@ void Event_RefreshTodayList(void)
 
     g_eventsDisplayCount = Event_GetList("", nowStr, WeekDay, true, SORT_BY_TIME,
                                           g_eventsDisplay, MAX_EVENTS_DISPLAY);
+
+    if (strncmp(nowStr, s_skippedDate, 10) == 0) {
+        for (int i = 0; i < g_eventsDisplayCount; i++) {
+            for (int k = 0; k < s_skippedCount; k++) {
+                if (strcmp(g_eventsDisplay[i].filename, s_skipped[k]) == 0) {
+                    g_eventsDisplay[i].skipped = true;
+                    break;
+                }
+            }
+        }
+    }
 
     // Apply each event's same-day time override (if any) to today's display/
     // firing copy only — Event_GetList() deliberately left e->time at the

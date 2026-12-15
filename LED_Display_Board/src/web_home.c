@@ -44,7 +44,9 @@ static esp_err_t root_handler(httpd_req_t *req)
         shown++;
 
         char badge[220];
-        if (e->done) {
+        if (e->done && e->skipped) {
+            strlcpy(badge, "<span class='tag' style='background:#374151;color:#d1d5db'>SKIPPED - ZONE CLOSED</span>", sizeof(badge));
+        } else if (e->done) {
             strlcpy(badge, "<span class='tag' style='background:#450a0a;color:#fca5a5'>FIRED</span>", sizeof(badge));
         } else if (e->disabled) {
             snprintf(badge, sizeof(badge),
@@ -154,7 +156,7 @@ static esp_err_t other_handler(httpd_req_t *req)
         "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px'>"
         "<a class='btn btn-gn' href='/reminders'>REMINDERS</a>"
         "<a class='btn btn-bl' href='/settings'>SETTINGS</a>"
-        "<a class='btn btn-gn' href='/validperiods'>REMINDER VALID PERIODS</a>"
+        "<a class='btn btn-gn' href='/validperiods'>REMINDER CONDITIONS</a>"
         "<a class='btn btn-bl' href='/about'>ABOUT</a>"
         "<a class='btn btn-gn' href='/birthdays'>BIRTHDAYS</a>"
         "<a class='btn btn-bl' href='/ntfy'>NTFY</a>"

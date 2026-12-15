@@ -1,5 +1,5 @@
 {
-  "version": "1.0.7",
+  "version": "1.0.8",
   "bin": "firmware/ledclock.bin",
-  "notes": "1.0.7: safe file saves - a restart or power cut during a save can no longer leave an empty or half-written reminder/settings file"
+  "notes": "1.0.8: Reminder Conditions - a reminder can be linked to an alarm zone (from Home Assistant) and then only shows if that zone is open; Valid Periods renamed to Conditions"
 }

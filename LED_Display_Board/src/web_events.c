@@ -247,7 +247,7 @@ static esp_err_t maybeSendValidPeriodRow(httpd_req_t *req, EventRecord *ev)
     esp_err_t err;
     char buf[200];
     int n = snprintf(buf, sizeof(buf),
-        "<div class='gr'><span class='lbl'>Valid Period</span>"
+        "<div class='gr'><span class='lbl'>Condition</span>"
         "<select id='%d' style='flex:3;min-width:0;max-width:75%%'>"
         "<option value=' '%s>None</option>",
         ID_EVENTS + S_EVT_VALID_PER, curNone ? " selected" : "");
