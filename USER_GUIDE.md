@@ -185,8 +185,8 @@ message.
 
 ## 8. Clock network — several clocks
 
-Up to **4 clocks** share their **birthdays, anniversaries, reminders and valid
-periods**:
+Up to **4 clocks** share their **birthdays, anniversaries, reminders, conditions
+and the time zone**:
 
 1. Give every clock a fixed IP.
 2. On each clock: ABOUT → CLOCK NETWORK → **Clocks in Use**, type the IPs of
@@ -197,7 +197,7 @@ periods**:
 - A clock that was off sends / receives everything again when it comes back
   (adding only — something **deleted** while a clock was off stays on that
   clock; delete it again).
-- **Not** shared: settings, time zone, WiFi, NTFY settings, exercises — set
+- **Not** shared: other settings, WiFi, NTFY settings, exercises — set
   those on each clock.
 
 ## 9. Settings
