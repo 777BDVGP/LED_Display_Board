@@ -23,12 +23,12 @@ on one clock and the others get it within seconds.
   in your own time zone (SETTINGS, 26 zones, daylight saving automatic),
   brightness from a light sensor (LDR), display wakes on the radar sensor.
 - **Birthdays & anniversaries** — shown on the day, with age.
-- **Reminders** — once, daily, weekly, first/last weekday of the month or of
+- **Reminders** — once, daily, every X days, weekly, first/last weekday of the month or of
   one month a year; colour, buzzer pattern, repeat count, ntfy push.
   - **Conditions** — named sets of date ranges (e.g. school terms), or an
     alarm zone from Home Assistant ("only if the back door is open"); a
     reminder can be limited to fire only when its condition is met.
-  - Grouped list (Daily / Weekly / Monthly / Yearly / Once / Expired) with search.
+  - Grouped list (Daily / Every X Days / Weekly / Monthly / Yearly / Once / Expired) with search.
 - **Quick reminder** — "remind me in 40 minutes" in two taps.
 - **Exercises** — guided exercise programmes counted out on the display.
 - **Weather on the button** (1.0.6) — with no message showing, a press of the

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.8",
+  "version": "1.0.9",
   "bin": "firmware/ledclock.bin",
-  "notes": "1.0.8: Reminder Conditions - a reminder can be linked to an alarm zone (from Home Assistant) and then only shows if that zone is open; Valid Periods renamed to Conditions"
+  "notes": "1.0.9: new reminder repeat 'Every X Days', counted from a start date"
 }

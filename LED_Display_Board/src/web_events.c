@@ -111,7 +111,8 @@ static esp_err_t sendEventSelectRow(httpd_req_t *req, EventRecord *ev, int idx,
 // controls that live-encode into the hidden S_EVT_WEEKDAYS input as the user
 // changes them (repEncode()), and decode a persisted pattern back into the
 // controls on load (repDecode()). Grammar mirrors Event_IsWeekdayValid()
-// exactly (plain digits / "F<n>M<m>"+"F<n>A" / "L<n>M<m>"+"L<n>A").
+// exactly (plain digits / "F<n>M<m>"+"F<n>A" / "L<n>M<m>"+"L<n>A" /
+// "E<letters>" = every X days from the start date, see Event_EveryNDays()).
 // -----------------------------------------------------------------------------
 static esp_err_t sendReminderRepeatRow(httpd_req_t *req, EventRecord *ev)
 {
@@ -120,13 +121,16 @@ static esp_err_t sendReminderRepeatRow(httpd_req_t *req, EventRecord *ev)
     const char *dateVal = ev->fields[S_EVT_DATE].value;
     const char *wdVal   = ev->fields[S_EVT_WEEKDAYS].value;
 
-    char buf[3600];
-    int n = snprintf(buf, sizeof(buf),
+    const size_t bufsz = 5000; // heap: too big for the web server's stack
+    char *buf = malloc(bufsz);
+    if (!buf) return ESP_ERR_NO_MEM;
+    int n = snprintf(buf, bufsz,
         "<div class='gr'><span class='lbl'>Repeat</span>"
         "<select id='rep_type' onchange='repChange()'>"
         "<option value='once'>Once on Date</option>"
         "<option value='week1'>Once per Week</option>"
         "<option value='weekmulti'>Multiple per Week</option>"
+        "<option value='every'>Every X Days</option>"
         "<option value='first'>First Week of Month</option>"
         "<option value='last'>Last Week of Month</option>"
         "</select></div>"
@@ -146,7 +150,10 @@ static esp_err_t sendReminderRepeatRow(httpd_req_t *req, EventRecord *ev)
         "<option value='7'>Jul</option><option value='8'>Aug</option><option value='9'>Sep</option>"
         "<option value='10'>Oct</option><option value='11'>Nov</option><option value='12'>Dec</option>"
         "</select></div>"
-        "<div class='gr' id='rep_date_row'><span class='lbl'>Date</span><input type='date' id='%d' value='%s'></div>"
+        "<div class='gr' id='rep_n_row'><span class='lbl'>Number of Days</span>"
+        "<input type='number' id='rep_n' value='5' min='1' max='365' style='max-width:80px' "
+        "oninput='repEncode()' onchange='repN()'></div>"
+        "<div class='gr' id='rep_date_row'><span class='lbl' id='rep_date_lbl'>Date</span><input type='date' id='%d' value='%s'></div>"
         "<input type='hidden' id='%d' value='%s'>"
         "<script>"
         "function repChange(){"
@@ -154,15 +161,21 @@ static esp_err_t sendReminderRepeatRow(httpd_req_t *req, EventRecord *ev)
         "document.getElementById('rep_wd_row').style.display=(t==='week1'||t==='first'||t==='last')?'flex':'none';"
         "document.getElementById('rep_multi_row').style.display=(t==='weekmulti')?'flex':'none';"
         "document.getElementById('rep_mo_row').style.display=(t==='first'||t==='last')?'flex':'none';"
-        "document.getElementById('rep_date_row').style.display=(t==='once')?'flex':'none';"
+        "document.getElementById('rep_date_row').style.display=(t==='once'||t==='every')?'flex':'none';"
+        "document.getElementById('rep_date_lbl').textContent=(t==='every')?'Start Date':'Date';"
+        "document.getElementById('rep_n_row').style.display=(t==='every')?'flex':'none';"
         "repEncode();"
         "}"
+        "function repNum(){var n=parseInt(document.getElementById('rep_n').value,10);"
+        "return n>=1?Math.min(n,365):1;}"
+        "function repN(){document.getElementById('rep_n').value=repNum();repEncode();}"
         "function repEncode(){"
         "var t=document.getElementById('rep_type').value;"
         "var out=' ';"
         "if(t==='once'){out=' ';}"
         "else if(t==='week1'){out=document.getElementById('rep_wd').value;}"
         "else if(t==='weekmulti'){out=document.getElementById('rep_multi').value;}"
+        "else if(t==='every'){out='E'+String(repNum()).replace(/[0-9]/g,function(c){return 'abcdefghij'[+c];});}"
         "else if(t==='first'||t==='last'){"
         "var wd=document.getElementById('rep_wd').value;"
         "var mo=document.getElementById('rep_mo').value;"
@@ -176,6 +189,8 @@ static esp_err_t sendReminderRepeatRow(httpd_req_t *req, EventRecord *ev)
         "if(s===''){document.getElementById('rep_type').value='once';}"
         "else if(/^[1-7]$/.test(s)){document.getElementById('rep_type').value='week1';document.getElementById('rep_wd').value=s;}"
         "else if(/^[1-7]{2,7}$/.test(s)){document.getElementById('rep_type').value='weekmulti';document.getElementById('rep_multi').value=s;}"
+        "else if(/^E[a-j]{1,3}$/.test(s)){document.getElementById('rep_type').value='every';"
+        "document.getElementById('rep_n').value=parseInt(s.substring(1).replace(/[a-j]/g,function(c){return 'abcdefghij'.indexOf(c);}),10);}"
         "else if(s[0]==='F'||s[0]==='L'){"
         "document.getElementById('rep_type').value=(s[0]==='F')?'first':'last';"
         "var rest=s.substring(1);"
@@ -189,7 +204,9 @@ static esp_err_t sendReminderRepeatRow(httpd_req_t *req, EventRecord *ev)
         "repDecode('%s');"
         "</script>",
         dateId, dateVal, wdId, wdVal, wdId, wdVal);
-    return httpd_resp_send_chunk(req, buf, n);
+    esp_err_t err = (n > 0 && n < (int)bufsz) ? httpd_resp_send_chunk(req, buf, n) : ESP_FAIL;
+    free(buf);
+    return err;
 }
 
 static esp_err_t sendNtfyRow(httpd_req_t *req, EventRecord *ev)
@@ -354,10 +371,10 @@ typedef struct {
 // Reminder grouping & short badges (Reminders list only)
 // =============================================================================
 
-enum { RG_DAILY, RG_WEEKLY, RG_MONTHLY, RG_YEARLY, RG_ONCE, RG_EXPIRED, RG_COUNT };
+enum { RG_DAILY, RG_EVERY, RG_WEEKLY, RG_MONTHLY, RG_YEARLY, RG_ONCE, RG_EXPIRED, RG_COUNT };
 
-static const char *const s_rgKey[RG_COUNT]   = { "daily", "weekly", "monthly", "yearly", "once", "expired" };
-static const char *const s_rgTitle[RG_COUNT] = { "DAILY", "WEEKLY", "MONTHLY", "YEARLY", "ONCE", "ONCE &ndash; EXPIRED" };
+static const char *const s_rgKey[RG_COUNT]   = { "daily", "every", "weekly", "monthly", "yearly", "once", "expired" };
+static const char *const s_rgTitle[RG_COUNT] = { "DAILY", "EVERY X DAYS", "WEEKLY", "MONTHLY", "YEARLY", "ONCE", "ONCE &ndash; EXPIRED" };
 static const char *const s_dayShort[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 static const char *const s_monShort[] = { "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec" };
 
@@ -370,6 +387,8 @@ typedef struct {
     int  wd;       // 1..7 (Sun=1) for monthly/yearly
     int  month;    // 1..12 for yearly
     bool days[8];  // [1..7] Sun=1, for daily/weekly
+    int  every;    // X for "every X days" (0 = unreadable)
+    char next[24]; // its next due date, "" if the start date is missing
 } ReminderPattern;
 
 static void parseReminderPattern(const EventRuntime *e, const char *today, ReminderPattern *p)
@@ -381,6 +400,18 @@ static void parseReminderPattern(const EventRuntime *e, const char *today, Remin
 
     if (w[0] == '\0') {
         p->group = (strlen(e->date) == 10 && strcmp(e->date, today) < 0) ? RG_EXPIRED : RG_ONCE;
+        return;
+    }
+    if (w[0] == 'E') {
+        p->group = RG_EVERY;
+        p->every = Event_EveryNDays(w);
+        if (!Event_EveryNNext(e->date, p->every, today, p->next, sizeof(p->next))) p->next[0] = '\0';
+        // Today's one already past: show the one after it.
+        char now[6];
+        GetCurrentTime(now, sizeof(now));
+        if (strcmp(p->next, today) == 0 && strcmp(now, e->time) > 0) {
+            Event_EveryNAfter(today, p->every, p->next, sizeof(p->next));
+        }
         return;
     }
     if (w[0] == 'F' || w[0] == 'L') {
@@ -405,6 +436,14 @@ static void buildReminderBadge(const EventRuntime *e, const ReminderPattern *p, 
     switch (p->group) {
         case RG_DAILY:
             strlcpy(desc, "Every day", sizeof(desc));
+            break;
+        case RG_EVERY:
+            if (p->every == 0 || p->next[0] == '\0') {
+                strlcpy(desc, "Every X days - no start date", sizeof(desc));
+            } else {
+                snprintf(desc, sizeof(desc), "Every %d day%s, next %.10s", p->every, p->every == 1 ? "" : "s", p->next);
+                for (char *c = desc; *c; c++) if (*c == '-') *c = '/';
+            }
             break;
         case RG_WEEKLY: {
             bool wkdays = p->days[2] && p->days[3] && p->days[4] && p->days[5] && p->days[6] && !p->days[1] && !p->days[7];
@@ -448,6 +487,9 @@ static void reminderSortKey(const EventRuntime *e, const ReminderPattern *p, cha
     switch (p->group) {
         case RG_DAILY:
             snprintf(out, outsz, "%s", e->time);
+            break;
+        case RG_EVERY:
+            snprintf(out, outsz, "%.10s%s", p->next, e->time);
             break;
         case RG_WEEKLY: {
             int first = 8;

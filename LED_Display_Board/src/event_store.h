@@ -151,6 +151,20 @@ int Event_GetList(const char *type, const char *dateTime, int weekDay, bool show
 bool Event_IsWeekdayValid(const char *todaysDateTime, const char *checkDate,
                            const char *weekDaysCheck, int weekday);
 
+// 1.0.9: "Every X Days", counted from the reminder's own date (S_EVT_DATE).
+// Stored in S_EVT_WEEKDAYS as 'E' + the number with letters for digits
+// (a=0 .. j=9), e.g. "Ef" = every 5 days, "Ebc" = every 12 days. Letters on
+// purpose: firmware before 1.0.9 looks for weekday digits in this field, so a
+// clock that is not updated yet stays silent instead of firing on a wrong day.
+#define EVERY_N_MAX 365
+// Returns X (1..EVERY_N_MAX), or 0 if the pattern is not a valid "Every X Days".
+int  Event_EveryNDays(const char *weekDaysCheck);
+// First due date on or after fromDate (both "YYYY-MM-DD"). False if a date is invalid.
+bool Event_EveryNNext(const char *startDate, int n, const char *fromDate,
+                      char *out, size_t outsz);
+// The date n days after date.
+bool Event_EveryNAfter(const char *date, int n, char *out, size_t outsz);
+
 // ─── Today's Active Event List ───────────────────────────────────────────────
 // Populated by Event_RefreshTodayList(), polled every second by AppLogicTask.
 #define MAX_EVENTS_DISPLAY 40

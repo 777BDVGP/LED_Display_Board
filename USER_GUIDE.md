@@ -102,19 +102,27 @@ REMINDERS → **+ Create New Reminder**:
 | Field | Meaning |
 |---|---|
 | Label / Message | the text that scrolls |
-| Repeat | **Once on Date**, **Once per Week** (one weekday), **Multiple per Week** (e.g. Mon, Wed, Fri — or every day), **First Week of Month** / **Last Week of Month** (e.g. first Monday — of every month or of one chosen month = yearly) |
-| Date | for *Once on Date* |
+| Repeat | **Once on Date**, **Once per Week** (one weekday), **Multiple per Week** (e.g. Mon, Wed, Fri — or every day), **Every X Days** (firmware 1.0.9+, see below), **First Week of Month** / **Last Week of Month** (e.g. first Monday — of every month or of one chosen month = yearly) |
+| Number of Days | for *Every X Days*: 1 to 365 |
+| Date / Start Date | for *Once on Date* / *Every X Days* |
 | Time | when it fires |
 | Condition | **None**, or a condition from REMINDER CONDITIONS — the reminder then only fires on dates inside it, or only if its alarm zone is open (section 5.3) |
 | One Time | delete the reminder after it fired |
 | Text Color, Buzzer Sound, Repeat Times, Detect Human, NTFY, Event Active | as in section 3 |
+
+**Every X Days** counts from the **Start Date**: start 1 January with 5 days fires
+on 1, 6, 11, 16 … January, and so on. The first one is on the start date itself; if
+its time has already passed when you save, the first one comes X days later. The
+days stay fixed: a clock that was off, or a reminder skipped by its Condition,
+does not move the next ones. Update **all** your clocks to 1.0.9 before you use
+it — an older clock stays silent for these reminders.
 
 **QUICK** (top menu) makes a one-time reminder in two taps: type a label, set
 "in 40 minutes" (or any number) with **Set**, then **SAVE**.
 
 ### 5.2 The reminders list
 
-Reminders are grouped — **Daily, Weekly, Monthly, Yearly, Once** and
+Reminders are grouped — **Daily, Every X Days, Weekly, Monthly, Yearly, Once** and
 **Once – Expired** (one-time dates that have passed; good candidates to
 delete). Tap a group header to fold it; the clock remembers which groups you
 folded. The **search box** finds a reminder by name, day, month, "NTFY", etc.

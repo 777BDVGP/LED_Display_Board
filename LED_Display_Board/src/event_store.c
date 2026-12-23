@@ -254,6 +254,75 @@ static int daysInMonth(int y, int m)
     return d;
 }
 
+// ---- "Every X Days" (1.0.9) ----
+
+// Days since 1970-01-01 (Gregorian), so month ends and leap years just work.
+static long dayNumber(int y, int m, int d)
+{
+    y -= m <= 2;
+    long era = y / 400;
+    long yoe = y - era * 400;
+    long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+static bool parseDayNumber(const char *date, long *out)
+{
+    int y = 0, m = 0, d = 0;
+    if (!date || sscanf(date, "%4d-%2d-%2d", &y, &m, &d) != 3) return false;
+    if (y < 1900 || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return false;
+    *out = dayNumber(y, m, d);
+    return true;
+}
+
+int Event_EveryNDays(const char *s)
+{
+    if (!s) return 0;
+    while (*s == ' ') s++;
+    if (*s++ != 'E') return 0;
+    int n = 0, digits = 0;
+    for (; *s >= 'a' && *s <= 'j'; s++) {
+        if (++digits > 3) return 0;
+        n = n * 10 + (*s - 'a');
+    }
+    while (*s == ' ') s++;
+    return (*s == '\0' && n >= 1 && n <= EVERY_N_MAX) ? n : 0;
+}
+
+static void formatDayNumber(long day, char *out, size_t outsz)
+{
+    long z = day + 719468;
+    long era = z / 146097;
+    long doe = z - era * 146097;
+    long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    long mp  = (5 * doy + 2) / 153;
+    int  d   = (int)(doy - (153 * mp + 2) / 5 + 1);
+    int  m   = (int)(mp < 10 ? mp + 3 : mp - 9);
+    int  y   = (int)(yoe + era * 400 + (m <= 2));
+    snprintf(out, outsz, "%04d-%02d-%02d", y, m, d);
+}
+
+bool Event_EveryNNext(const char *startDate, int n, const char *fromDate,
+                      char *out, size_t outsz)
+{
+    long start, from;
+    if (n < 1 || !parseDayNumber(startDate, &start) || !parseDayNumber(fromDate, &from)) return false;
+    long next = start;
+    if (from > start) next = start + ((from - start + n - 1) / n) * n;
+    formatDayNumber(next, out, outsz);
+    return true;
+}
+
+bool Event_EveryNAfter(const char *date, int n, char *out, size_t outsz)
+{
+    long day;
+    if (!parseDayNumber(date, &day)) return false;
+    formatDayNumber(day + n, out, outsz);
+    return true;
+}
+
 bool Event_IsWeekdayValid(const char *todaysDateTime, const char *checkDate,
                            const char *weekDaysCheckIn, int weekday)
 {
@@ -272,6 +341,14 @@ bool Event_IsWeekdayValid(const char *todaysDateTime, const char *checkDate,
 
     if (start[0] == '\0') {
         return strcmp(todayDateOnly, checkDate) == 0;
+    }
+
+    // "E<letters>" = every X days counted from checkDate (the start date).
+    if (start[0] == 'E') {
+        int n = Event_EveryNDays(start);
+        char next[24];
+        return n > 0 && Event_EveryNNext(checkDate, n, todayDateOnly, next, sizeof(next)) &&
+               strcmp(next, todayDateOnly) == 0;
     }
 
     // "F<n>Mmm"/"F<n>A" = first <weekday> in month mm / every month.
